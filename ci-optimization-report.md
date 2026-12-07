@@ -1,0 +1,20 @@
+# CI optimization report
+
+## Checklist
+
+- [x] Read repository guidance, workflows, and their local entry points. Inventory the checks and sample public job timings.
+- [ ] Gate Build by changed files and remove duplicate feature-branch builds.
+- [ ] Filter deployment pushes and bound job runtimes while preserving commit-message coverage and deploy behavior.
+- [ ] Validate workflows, change detection, and repository commands locally.
+- [ ] Record examples, savings, and any owner actions.
+
+## Baseline at `1b417aa`
+
+| Workflow | Triggers | Job and runner | Verification or side effect | Approximate runner time per run |
+| --- | --- | --- | --- | --- |
+| Build (`build.yml`) | Every push, default `pull_request` activity (`opened`, `synchronize`, `reopened`), manual dispatch | `build`, `ubuntu-22.04` | Deno install, frozen Bun install, full `bun test`, test report upload, `deno task build`, and `static` artifact upload | 23 seconds on a checkout-era run with these steps ([job history](https://github.com/ubiquity/notifications.ubq.fi/actions/runs/41354660405)). |
+| Conventional Commits (`conventional-commits.yml`) | Every push | `Conventional Commits`, `ubuntu-latest` | Checks the last commit message in the push event via `ubiquity/action-conventional-commits@master`. A new push has its own commit-message check, including on branches with no PR. | 22–27 seconds across two matching runs ([run 1](https://github.com/ubiquity/notifications.ubq.fi/actions/runs/41354632553), [run 2](https://github.com/ubiquity/notifications.ubq.fi/actions/runs/38306451263)). |
+| Cloudflare Deploy (`cloudflare-deploy.yml`) | Push to `development`, manual dispatch | `deploy`, `ubuntu-latest` | Installs Bun and Deno dependencies. Builds and deploys the `static/` assets with Wrangler 4.20.3 when the existing deployment-token condition is met. | 19 seconds for setup and install with build and publish skipped. The public sample has no completed publish. Budget 1–3 runner minutes for a full deployment pending an observed publish ([job history](https://github.com/ubiquity/notifications.ubq.fi/actions/runs/38306451303)). |
+| `deploy.yml` / historical Deno Deploy | No file at HEAD. The last Deno workflow, `deno-deploy.yml`, ran on `development` pushes and manual dispatch. | Historical `deploy / Deno Deploy`, Ubuntu | The reusable workflow built and prepared static assets for Deno Deploy. Commit `64d24e1` removed it during the Cloudflare migration documented in README. | Zero current cost. Historical sample failed after 18 seconds ([job history](https://github.com/ubiquity/notifications.ubq.fi/actions/runs/38294198798)). |
+
+The public Actions runs and jobs endpoints were accessible without authentication. Timings use job start and completion timestamps. Newer November runs show different workflow steps from this checkout, so the matching October and November samples above are the baseline. There are no local composite actions, schedules, matrices, or release/publish workflows besides the active Cloudflare deployment. Build calls the package tools and the Deno task that runs `build/esbuild-build.ts` and its two local build plugins. The tests use Bun preloads, shared mocks, and integration-style imports. The checkout's Build workflow runs the full suite and has no separate lint or typecheck step.
