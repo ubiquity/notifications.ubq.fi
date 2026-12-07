@@ -3,7 +3,7 @@
 ## Checklist
 
 - [x] Read repository guidance, workflows, and their local entry points. Inventory the checks and sample public job timings.
-- [ ] Gate Build by changed files and remove duplicate feature-branch builds.
+- [x] Gate Build by changed files and remove duplicate feature-branch builds.
 - [ ] Filter deployment pushes and bound job runtimes while preserving commit-message coverage and deploy behavior.
 - [ ] Validate workflows, change detection, and repository commands locally.
 - [ ] Record examples, savings, and any owner actions.
@@ -18,3 +18,9 @@
 | `deploy.yml` / historical Deno Deploy | No file at HEAD. The last Deno workflow, `deno-deploy.yml`, ran on `development` pushes and manual dispatch. | Historical `deploy / Deno Deploy`, Ubuntu | The reusable workflow built and prepared static assets for Deno Deploy. Commit `64d24e1` removed it during the Cloudflare migration documented in README. | Zero current cost. Historical sample failed after 18 seconds ([job history](https://github.com/ubiquity/notifications.ubq.fi/actions/runs/38294198798)). |
 
 The public Actions runs and jobs endpoints were accessible without authentication. Timings use job start and completion timestamps. Newer November runs show different workflow steps from this checkout, so the matching October and November samples above are the baseline. There are no local composite actions, schedules, matrices, or release/publish workflows besides the active Cloudflare deployment. Build calls the package tools and the Deno task that runs `build/esbuild-build.ts` and its two local build plugins. The tests use Bun preloads, shared mocks, and integration-style imports. The checkout's Build workflow runs the full suite and has no separate lint or typecheck step.
+
+## Build rules
+
+- Pull-request events always start Build, including drafts. The `changes` job compares the PR head with its merge base. `development` pushes compare the event's before and after commits to cover the entire push, including deletions. Missing comparison commits trigger full verification. Tag pushes and manual dispatches run full verification directly.
+- `build` is skipped for an empty diff or for changes confined to `AGENTS.md`, `README.md`, `ci-optimization-report.md`, and `.github/pull_request_template.md`. Every other path is treated as relevant, including tests, workflows, the detector, toolchain versions, lockfiles, and shared config. Bun's path selector identifies test filenames. It cannot establish the transitive effect of a source edit on this repo's shared preloads, mocks, and tests, so relevant changes run all of `bun test`.
+- Build no longer runs on feature-branch pushes. Pull-request updates supersede older runs for the same PR. On `development`, cancellation applies to eligible builds after change detection, so a later docs-only push leaves earlier code verification running. The detector fetches history. Verification uses a shallow checkout and lockfile-keyed Deno and Bun download caches, and still runs the installs, tests, build, and artifact uploads.
