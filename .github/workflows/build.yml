@@ -2,26 +2,62 @@ name: Build
 
 on:
   push:
+    branches: [development]
+    tags: ['**']
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: build-pr-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
-  build:
+  changes:
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/development')
     runs-on: ubuntu-22.04
+    timeout-minutes: 3
+    outputs:
+      build: ${{ steps.diff.outputs.build }}
+    steps:
+      - name: Check out repository history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect build inputs that changed
+        id: diff
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: bash .github/scripts/build-changes.sh "$EVENT_NAME" "$BASE_SHA" "$HEAD_SHA"
+
+  build:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.build != 'false') }}
+    # Only a push that needs verification can supersede an in-progress build.
+    concurrency:
+      group: build-verification-${{ github.ref }}
+      cancel-in-progress: true
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-        # with:
-        # submodules: "recursive" # Ensures submodules are checked out
+        with:
+          persist-credentials: false
 
       - name: Set up Deno
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+          cache: true
+          cache-hash: ${{ hashFiles('deno.lock', 'deno.json', 'package.json') }}
 
       - name: Install dependencies
         run: deno install
@@ -39,9 +75,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/.bun/install/cache
-          key: ${{ runner.os }}-bun-${{ hashFiles('bun.lockb', 'bun.lock', 'package.json') }}
-          restore-keys: |
-            ${{ runner.os }}-bun-
+          key: ${{ runner.os }}-${{ runner.arch }}-bun-${{ hashFiles('.bun-version', 'bun.lockb', 'bun.lock', 'package.json') }}
 
       - name: Install test dependencies
         run: bun install --frozen-lockfile
