@@ -38,7 +38,7 @@ jobs:
 
   build:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result == 'skipped' || needs.changes.outputs.build == 'true') }}
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.build != 'false') }}
     # Only a push that needs verification can supersede an in-progress build.
     concurrency:
       group: build-verification-${{ github.ref }}

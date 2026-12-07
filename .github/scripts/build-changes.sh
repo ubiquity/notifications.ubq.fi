@@ -12,7 +12,7 @@ fi
 # Exclude only known documentation. Disable rename detection so both the old
 # and new paths are classified, including moves between docs and build inputs.
 build=true
-if [[ -n "$base" ]] && changed=$(git diff --name-only --no-renames "$base" "$head" -- . \
+if [[ -n "$base" ]] && changed=$(git diff --name-only --no-renames --ignore-submodules=none "$base" "$head" -- . \
   ':(exclude,top,literal)AGENTS.md' \
   ':(exclude,top,literal)README.md' \
   ':(exclude,top,literal)ci-optimization-report.md' \
