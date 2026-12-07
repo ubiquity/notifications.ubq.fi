@@ -3,10 +3,18 @@ name: Conventional Commits
 on:
   push:
 
+concurrency:
+  # Each push checks its own commit message, so deduplicate only the same ref and SHA.
+  group: conventional-commits-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: true
+
 jobs:
   conventional-commits:
     name: Conventional Commits
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: ubiquity/action-conventional-commits@master
